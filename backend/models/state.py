@@ -20,8 +20,13 @@ class State(TypedDict, total=False):
     subtotal_expense_inr: int
     contingency_expense_inr: int
     estimated_total_expense_inr: int
+    itinerary_daily_breakdown: list[dict[str, object]]
+    itinerary_estimated_total_inr: int
+    budget_source: str
     expense_assumptions: list[str]
     itinerary_plan: str
     booking_agent_message: str
     direct_flight_booking_link: str
     direct_hotel_booking_link: str
+    memory_hit: bool
+    memory_cached_at: str

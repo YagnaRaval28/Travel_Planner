@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from typing import Any
 import webbrowser
+import re
 
 import streamlit as st
 
@@ -39,8 +40,81 @@ def _render_booking_links(links: Any) -> None:
         st.write("N/A")
 
 
+def _extract_daily_spend_split(itinerary_text: str) -> tuple[list[str], str]:
+    lines = itinerary_text.splitlines()
+    start_index = -1
+    start_tokens = (
+        "estimated daily spend split",
+        "daily spend split (est. inr)",
+        "daily spend split",
+    )
+    for idx, raw in enumerate(lines):
+        lowered = raw.lower()
+        if any(token in lowered for token in start_tokens):
+            start_index = idx
+            break
+
+    if start_index == -1:
+        return [], ""
+
+    daily_lines: list[str] = []
+    total_line = ""
+    stop_patterns = (
+        "booking & packing checklist",
+        "practical tips",
+        "final checklist",
+    )
+
+    for raw in lines[start_index + 1 :]:
+        text = raw.strip()
+        lower = text.lower()
+        if not text:
+            continue
+        if text.startswith("#"):
+            break
+        if any(pattern in lower for pattern in stop_patterns):
+            break
+
+        cleaned = re.sub(r"^[\-\*\u2022]+\s*", "", text).strip()
+        is_total_line = bool(
+            re.match(
+                r"(?i)^(total estimated (trip )?(budget|cost)|estimated total (trip )?(budget|cost))",
+                cleaned,
+            )
+        )
+        if is_total_line:
+            total_line = cleaned
+            continue
+
+        if re.match(r"(?i)^day\s*\d+", cleaned):
+            daily_lines.append(cleaned)
+
+    return daily_lines, total_line
+
+
+def _daily_lines_from_breakdown(breakdown: Any) -> list[str]:
+    lines: list[str] = []
+    if not isinstance(breakdown, list):
+        return lines
+
+    for item in breakdown:
+        if not isinstance(item, Mapping):
+            continue
+        category = str(item.get("category", "")).strip()
+        if not re.match(r"(?i)^day\s*\d+\b", category):
+            continue
+        amount = _format_inr(item.get("amount_inr"))
+        if amount != "N/A":
+            lines.append(f"{category}: {amount}")
+    return lines
+
+
 def _render_trip_overview(result: Mapping[str, Any]) -> None:
     st.markdown('<div class="tp-section-title">Trip Snapshot</div>', unsafe_allow_html=True)
+    if result.get("memory_hit") is True:
+        cached_at = _value_or_na(result.get("memory_cached_at"))
+        st.info(f"Returned from memory cache. Cached at: {cached_at}")
+
     col1, col2, col3 = st.columns(3)
     with col1:
         st.metric("Departure", _value_or_na(result.get("departure_city")))
@@ -50,13 +124,22 @@ def _render_trip_overview(result: Mapping[str, Any]) -> None:
         st.caption(f"Code: {_value_or_na(result.get('arrive_city_code'))}")
     with col3:
         st.metric("Estimated Budget", _format_inr(result.get("estimated_total_expense_inr")))
-        st.caption(
+        source = _value_or_na(result.get("budget_source")).replace("_", " ").title()
+        caption = (
             f"{_value_or_na(result.get('outbound_date'))} to {_value_or_na(result.get('return_date'))} "
             f"| Type: {_value_or_na(result.get('budget_type')).title()}"
         )
+        if source != "N/A":
+            caption = f"{caption} | Source: {source}"
+        st.caption(caption)
 
 
 def _render_expense_section(result: Mapping[str, Any]) -> None:
+    itinerary_text = str(result.get("itinerary_plan", ""))
+    daily_split_lines, total_estimated_line = _extract_daily_spend_split(itinerary_text)
+    if not daily_split_lines:
+        daily_split_lines = _daily_lines_from_breakdown(result.get("expense_breakdown"))
+
     total = result.get("estimated_total_expense_inr")
     subtotal = result.get("subtotal_expense_inr")
     contingency = result.get("contingency_expense_inr")
@@ -64,6 +147,19 @@ def _render_expense_section(result: Mapping[str, Any]) -> None:
     days = result.get("trip_days")
 
     st.markdown('<div class="tp-section-title">Estimated Trip Expense</div>', unsafe_allow_html=True)
+
+    if daily_split_lines:
+        computed_total = _format_inr(total)
+        if computed_total != "N/A":
+            total_estimated_line = f"Total Estimated Trip Cost: {computed_total}"
+        st.markdown("**Estimated Daily Spend Split (INR)**")
+        st.markdown('<div class="tp-card">', unsafe_allow_html=True)
+        for line in daily_split_lines:
+            st.markdown(f"- {line}")
+        if total_estimated_line:
+            st.markdown(f"**{total_estimated_line}**")
+        st.markdown("</div>", unsafe_allow_html=True)
+
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Estimated Total", _format_inr(total))
     col2.metric("Subtotal", _format_inr(subtotal))

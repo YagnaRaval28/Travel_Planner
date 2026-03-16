@@ -8,6 +8,7 @@ It generates:
 - dynamic trip expense estimation (INR)
 - day-wise itinerary
 - direct booking handoff links
+- persistent SQLite memory for repeated queries
 
 ## 1. What This Project Does
 
@@ -50,6 +51,7 @@ Travel_Planner/
       llm.py
       booking_links.py
       expense_estimator.py
+      memory_store.py
     tools/
       travel_tools.py
       expense_tools.py
@@ -79,6 +81,8 @@ Travel_Planner/
       session.py
   streamlit_app.py
   main.py
+  data/
+    travel_memory.db
   .env
   requirements.txt
 ```
@@ -272,7 +276,31 @@ Notes:
 - `GEMINI_API_KEY` is also supported.
 - If both are present, `GEMINI_API_KEY` takes precedence.
 
-## 10. Run the Application
+## 10. Memory (SQLite Cache)
+
+Core files:
+- [memory_store.py](C:/Users/yagna/Travel_Planner/backend/services/memory_store.py)
+- [app.py](C:/Users/yagna/Travel_Planner/backend/app.py)
+
+How it works:
+1. Incoming query is normalized (trim + lowercase + whitespace collapse).
+2. A SHA-256 cache key is generated.
+3. On repeat query:
+   - cached response is returned directly from SQLite (`data/travel_memory.db`)
+   - `memory_hit=True` is added to response
+4. On cache miss:
+   - full workflow executes
+   - final response is persisted in SQLite for future reuse
+
+UI behavior:
+- Streamlit shows an info message when result is returned from cache.
+
+Why this helps:
+- lower latency
+- reduced LLM/SerpAPI usage
+- consistent response for same query
+
+## 11. Run the Application
 
 ### Streamlit UI (recommended)
 
@@ -286,14 +314,14 @@ streamlit run streamlit_app.py
 python main.py
 ```
 
-## 11. Example Query
+## 12. Example Query
 
 ```text
 I want to travel from Ahmedabad to Goa for 2 people from 2026-04-30 to 2026-05-04 with a mid-range budget.
 Prefer beaches and local seafood.
 ```
 
-## 12. Common Issues and Fixes
+## 13. Common Issues and Fixes
 
 1. `Missing environment variable ...`
    - Check `.env` exists at project root and keys are valid.
@@ -311,23 +339,22 @@ Prefer beaches and local seafood.
    - `webbrowser` opening works reliably for local desktop execution.
    - In remote/server deployments, browser opening behavior may differ.
 
-## 13. Current Limitations
+## 14. Current Limitations
 
 1. No formal automated test suite yet.
 2. LLM output quality depends on input clarity.
 3. Cost estimates rely on scraped/public signals and can drift.
 4. Direct payment/OTP automation is intentionally not handled.
 
-## 14. Suggested Next Improvements
+## 15. Suggested Next Improvements
 
-1. Add persistent caching for repeated expense searches.
+1. Add cache TTL controls and manual cache invalidation endpoint.
 2. Add provider-specific adapters for stronger booking deep links.
 3. Add retry and timeout strategy around all external calls.
 4. Add pytest suite for tools/nodes/state schema validation.
 5. Add structured logging and observability for each node.
 
 ---
-
 
 
 

@@ -41,10 +41,10 @@ def itinerary_tool(
         "2. Provide day-wise plan from Day 1 to Day N.\n"
         "3. For each day include morning, afternoon, evening, and meal ideas.\n"
         "4. Include local transport guidance and practical tips.\n"
-        "5. Mention a rough daily spend split in INR.\n"
+        "5. For each day, include a 'Daily Spend Split (Est. INR)' block with itemized costs and a final 'Total: <amount>' line.\n"
         "6. End with a compact checklist for booking and packing.\n"
-        "7. Keep it practical and concise, avoid generic filler."
+        "7. Add one final line near the end: 'Total Estimated Trip Cost: <amount> INR'.\n"
+        "8. Keep it practical and concise, avoid generic filler."
     )
     response = llm.invoke(prompt)
     return _message_to_text(response)
-
